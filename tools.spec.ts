@@ -53,7 +53,8 @@ function fakeRegistry(roster: { members: { id: string; email: string; role: stri
   }
 }
 
-const FRESH = { members: [{ id: OWNER_ID, email: 'founder@box.test', role: 'owner' }], invites: [] }
+type Roster = { members: { id: string; email: string; role: string }[]; invites: { email: string }[] }
+const FRESH: Roster = { members: [{ id: OWNER_ID, email: 'founder@box.test', role: 'owner' }], invites: [] }
 
 function ports(): DemoPorts & { added: string[]; audited: unknown[] } {
   const added: string[] = []
@@ -87,7 +88,7 @@ function ports(): DemoPorts & { added: string[]; audited: unknown[] } {
   }
 }
 
-function tools(roster = FRESH) {
+function tools(roster: Roster = FRESH) {
   const { registry, calls } = fakeRegistry(roster)
   const p = ports()
   const list = createDemoTools({
