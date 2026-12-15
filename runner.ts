@@ -815,6 +815,15 @@ function asPlan(result: unknown): PlanFeatures {
   return { coworkers: r.coworkers, crm: r.crm }
 }
 
+/** The slug of a pipeline list's stage attribute: the one status attribute that lives on the entry. */
+export function entryStageSlug(result: unknown): string {
+  const attrs = (result as { attributes?: { slug?: unknown; type?: unknown; on?: unknown }[] } | null)?.attributes
+  const stage = Array.isArray(attrs) ? attrs.filter((a) => a.type === 'status' && a.on === 'entry') : []
+  if (stage.length !== 1 || typeof stage[0]!.slug !== 'string')
+    throw new Error(`crm.attributes_list has no single entry stage on the pipeline: ${JSON.stringify(result)}`)
+  return stage[0]!.slug
+}
+
 /** Companies and people from the dataset's clients and contacts; deals in a pipeline; notes. */
 async function seedCrm(
   d: DemoDataset,
@@ -857,6 +866,9 @@ async function seedCrm(
     visibility: 'team',
   })
   const listId = field(pipeline, ['list', 'id'], 'crm.list_create')
+  // The pipeline's own stage attribute (on the list entry): the CRM names it `list_stage` when the
+  // object already has a `stage`, as Deals do. Read it, never assume the slug.
+  const stageSlug = entryStageSlug(await run(OWNER, 'crm.attributes_list', { list: listId }))
   for (const deal of d.crm.deals) {
     const created = await run(deal.owner, 'crm.record_create', {
       object: 'deals',
@@ -871,7 +883,7 @@ async function seedCrm(
       },
     })
     const recordId = field(created, ['record', 'id'], 'crm.record_create')
-    await run(deal.owner, 'crm.list_entry_add', { listId, recordId, values: { stage: deal.pipelineStage } })
+    await run(deal.owner, 'crm.list_entry_add', { listId, recordId, values: { [stageSlug]: deal.pipelineStage } })
     if (deal.note !== undefined) await run(deal.owner, 'crm.note_add', { recordId, body: deal.note })
     counts.deals++
   }

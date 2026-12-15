@@ -92,6 +92,15 @@ function fakeRegistry(
           return { record: { id }, created: true, kept: [] }
         case 'crm.list_create':
           return { list: { id } }
+        case 'crm.attributes_list':
+          // As the CRM answers for a Deals pipeline: the object's own `stage`, the list's `list_stage`.
+          return {
+            attributes: [
+              { slug: 'name', type: 'text', on: 'record' },
+              { slug: 'stage', type: 'status', on: 'record' },
+              { slug: 'list_stage', type: 'status', on: 'entry' },
+            ],
+          }
         case 'contacts.create':
         case 'tasks.assign':
         case 'brand.set_create':
@@ -253,6 +262,13 @@ describe('seedDemoCompany', () => {
     expect(
       (bulk.input.contacts as { emailConfirmed: boolean }[]).every((c) => c.emailConfirmed),
     ).toBe(true)
+    // Deals go on the pipeline under the list's own stage attribute (the CRM's `list_stage` beside
+    // the Deals object's `stage`), never an assumed `stage` (refused on demo, 2026-12-15).
+    const entries = calls.filter((c) => c.tool === 'crm.list_entry_add')
+    expect(entries).toHaveLength(northwind.crm.deals.length)
+    expect(entries.map((c) => c.input.values)).toEqual(
+      northwind.crm.deals.map((deal) => ({ list_stage: deal.pipelineStage })),
+    )
     // Calls invite colleagues only: no guest mail to the made-up addresses.
     expect(calls.filter((c) => c.tool === 'calls.schedule').every((c) => !c.input.guests)).toBe(
       true,
