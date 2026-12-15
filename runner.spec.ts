@@ -179,8 +179,14 @@ describe('seedDemoCompany', () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions)
 
     // Each message is posted by its author; each teammate names themselves.
-    const posts = calls.filter((c) => c.tool === 'messages.post')
-    expect(posts).toHaveLength(northwind.messages.length)
+    // Channel history first, then thread replies, then the direct messages.
+    const allPosts = calls.filter((c) => c.tool === 'messages.post')
+    expect(allPosts).toHaveLength(
+      northwind.messages.length +
+        northwind.replies.length +
+        northwind.dms.reduce((n, dm) => n + dm.messages.length, 0),
+    )
+    const posts = allPosts.slice(0, northwind.messages.length)
     expect(posts.map((p) => p.as)).toEqual(
       northwind.messages.map((m) => (m.author === 'owner' ? OWNER_ID : `u-${m.author}`)),
     )
