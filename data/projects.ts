@@ -51,6 +51,12 @@ export const projects: Project[] = [
       },
       { title: 'Pre-launch review with Holger Brandt', assignee: 'mira', dueDay: 15, done: false },
     ],
+    milestones: [
+      { label: 'Sitemap approved', day: -10, done: true },
+      { label: 'Homepage design signed off', day: 3, done: false },
+      { label: 'Careers section on staging', day: 9, done: false },
+      { label: 'Go-live', day: 18, done: false },
+    ],
   },
   {
     id: 'elbtal-refresh',
@@ -94,6 +100,11 @@ export const projects: Project[] = [
         context: 'Waiting for Paul’s photo export.',
       },
       { title: 'Brand guidelines PDF', assignee: 'lena', dueDay: 10, done: false },
+    ],
+    milestones: [
+      { label: 'Logo route chosen', day: 1, done: false },
+      { label: 'Packaging files to the printer', day: 6, done: false },
+      { label: 'Shop live', day: 10, done: false },
     ],
   },
   {
@@ -141,6 +152,11 @@ export const projects: Project[] = [
         done: false,
       },
     ],
+    milestones: [
+      { label: 'Tokens and three themes', day: -5, done: true },
+      { label: 'Core components documented', day: 14, done: false },
+      { label: 'Handover to Nordlicht IT', day: 32, done: false },
+    ],
   },
   {
     id: 'museum-microsite',
@@ -174,6 +190,11 @@ export const projects: Project[] = [
         context: 'Press release links to the microsite.',
       },
       { title: 'Go live', assignee: 'sophie', dueDay: 6, done: false },
+    ],
+    milestones: [
+      { label: 'All 18 object texts final', day: 1, done: false },
+      { label: 'Load test passed', day: 3, done: false },
+      { label: 'Opening night go-live', day: 6, done: false },
     ],
   },
 ]

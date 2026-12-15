@@ -42,7 +42,30 @@ export type SeedCounts = {
   brandSets: number
   pages: number
   memories: number
+  replies: number
+  reactions: number
+  dms: number
+  seats: number
+  reminders: number
+  questions: number
+  answers: number
+  handovers: number
+  milestones: number
+  bookingPages: number
+  calls: number
+  workbooks: number
+  decks: number
+  socialPosts: number
+  newsletterSubscribers: number
+  wishes: number
+  coworkers: number
+  crmCompanies: number
+  crmPeople: number
+  deals: number
+  supportSites: number
   approvals: number
+  /** Parts left out on this server, each with why (a module that is not here, the plan, the call server). */
+  skipped: string[]
 }
 
 export class AlreadySeededError extends Error {}
@@ -58,7 +81,21 @@ export const SEED_MODULES = [
   'drive',
   'brand',
   'website',
+  'calls',
+  'coworkers',
+  'contribute',
+  'email',
 ] as const
+
+/**
+ * Modules released from their own repos (not every server carries them: a checkout registers
+ * only the modules in this repo). Seeded when the server has them; otherwise the run says so
+ * in `skipped`.
+ */
+export const OPTIONAL_SEED_MODULES = ['crm', 'support'] as const
+
+/** What the company's plan includes (settings.plan_get). */
+type PlanFeatures = { coworkers: boolean; crm: boolean }
 
 // ---- dates (all relative to the run day in the company's time zone) ----
 
@@ -177,7 +214,33 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
     brandSets: 0,
     pages: 0,
     memories: 0,
+    replies: 0,
+    reactions: 0,
+    dms: 0,
+    seats: 0,
+    reminders: 0,
+    questions: 0,
+    answers: 0,
+    handovers: 0,
+    milestones: 0,
+    bookingPages: 0,
+    calls: 0,
+    workbooks: 0,
+    decks: 0,
+    socialPosts: 0,
+    newsletterSubscribers: 0,
+    wishes: 0,
+    coworkers: 0,
+    crmCompanies: 0,
+    crmPeople: 0,
+    deals: 0,
+    supportSites: 0,
     approvals: 0,
+    skipped: [],
+  }
+  const skip = (what: string) => {
+    counts.skipped.push(what)
+    deps.log(`skipped: ${what}`)
   }
   const people = new Map<PersonHandle, PersonPrincipal>([[OWNER, deps.owner]])
   const person = (h: PersonHandle): PersonPrincipal => {
@@ -238,6 +301,16 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
     if (!m) throw new Error(`module ${id} is not registered on this server`)
     if (!m.active) await run(OWNER, 'kernel.module_activate', { module_id: id })
   }
+  const optional = new Set<string>()
+  for (const id of OPTIONAL_SEED_MODULES) {
+    const m = modules.find((x) => x.id === id)
+    if (!m) {
+      skip(`${id}: the module is not installed on this server`)
+      continue
+    }
+    if (!m.active) await run(OWNER, 'kernel.module_activate', { module_id: id })
+    optional.add(id)
+  }
 
   const today = dayIn(d.timeZone, deps.now)
   const monday = mondayOf(today)
@@ -252,12 +325,14 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
   }
   for (const t of d.teammates)
     await run(t.handle, 'members.set_my_name', { first_name: t.firstName, last_name: t.lastName })
+  const groupIds = new Map<string, string>()
   for (const g of d.groups) {
-    await run(OWNER, 'members.group_create', {
+    const group = await run(OWNER, 'members.group_create', {
       name: g.name,
       description: g.description,
       member_ids: g.members.map((h) => person(h).id),
     })
+    groupIds.set(g.name, field(group, ['id'], 'members.group_create'))
     counts.groups++
   }
   deps.log(`members: ${counts.teammates} teammates, ${counts.groups} groups`)
@@ -302,6 +377,16 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
       target_date: `${addDays(today, p.deadlineDay)}T17:00:00.000Z`,
     })
     counts.projects++
+    for (const [rank, m] of p.milestones.entries()) {
+      await run(p.lead, 'memory.set_project_milestone', {
+        project_entity_id: projectId,
+        label: m.label,
+        target_date: `${addDays(today, m.day)}T17:00:00.000Z`,
+        rank,
+        completed: m.done,
+      })
+      counts.milestones++
+    }
     for (const t of p.tasks) {
       const due = addDays(today, t.dueDay)
       if (t.assignee === p.lead) {
@@ -340,14 +425,38 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
     channelIds.set(c.id, field(created, ['conversation', 'id'], 'messages.create_channel'))
     counts.channels++
   }
+  const keyed = new Map<string, { id: string; conversation: string }>()
   for (const m of d.messages) {
-    await run(m.author, 'messages.post', {
-      conversation_id: channelIds.get(m.channel)!,
-      body: m.body,
-    })
+    const conversation = channelIds.get(m.channel)!
+    const posted = await run(m.author, 'messages.post', { conversation_id: conversation, body: m.body })
+    if (m.key !== undefined)
+      keyed.set(m.key, { id: field(posted, ['message', 'id'], 'messages.post'), conversation })
     counts.messages++
   }
-  deps.log(`messages: ${counts.messages} in ${counts.channels} channels`)
+  for (const r of d.replies) {
+    const parent = keyed.get(r.to)!
+    await run(r.author, 'messages.post', {
+      conversation_id: parent.conversation,
+      parent_id: parent.id,
+      body: r.body,
+    })
+    counts.replies++
+  }
+  for (const r of d.reactions) {
+    await run(r.by, 'messages.react', { message_id: keyed.get(r.on)!.id, emoji: r.emoji })
+    counts.reactions++
+  }
+  for (const dm of d.dms) {
+    const [a, b] = dm.between
+    const opened = await run(a, 'messages.open_dm', { user_ids: [person(b).id] })
+    const conversation = field(opened, ['conversation', 'id'], 'messages.open_dm')
+    for (const m of dm.messages)
+      await run(m.author, 'messages.post', { conversation_id: conversation, body: m.body })
+    counts.dms++
+  }
+  deps.log(
+    `messages: ${counts.messages} in ${counts.channels} channels, ${counts.replies} replies, ${counts.reactions} reactions, ${counts.dms} direct messages`,
+  )
 
   // 8. Calendar: this week and next.
   for (const e of d.events) {
@@ -385,7 +494,29 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
     field(file, ['file', 'id'], 'drive.create_document')
     counts.docs++
   }
-  deps.log(`drive: ${counts.docs} documents`)
+  for (const w of d.workbooks) {
+    const file = await run(w.author, 'drive.create_document', {
+      name: w.name,
+      kind: 'xlsx',
+      folder_id: folderId,
+    })
+    await run(w.author, 'drive.sheet_write', {
+      file_id: field(file, ['file', 'id'], 'drive.create_document'),
+      sheet: 'Sheet1',
+      cells: sheetCells(w.sheet),
+    })
+    counts.workbooks++
+  }
+  for (const deck of d.decks) {
+    await run(deck.author, 'artifacts.create', {
+      kind: 'deck',
+      name: deck.name,
+      slides: deck.slides.map((markdown) => ({ markdown })),
+      folder_id: folderId,
+    })
+    counts.decks++
+  }
+  deps.log(`drive: ${counts.docs} documents, ${counts.workbooks} workbooks, ${counts.decks} decks`)
 
   // 10. Brand voice.
   const b = d.brand
@@ -443,5 +574,340 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
   }
   deps.log(`memory: ${counts.memories} shared notes`)
 
+  await seedEverydayWork(d, run, person, groupIds, today, monday, counts, skip)
+  await seedOutreach(d, run, person, channelIds, today, counts, skip, optional, deps.log)
+
   return counts
+}
+
+type Run = (as: PersonHandle, tool: string, input: Record<string, unknown>) => Promise<unknown>
+
+/** Rows from A1 as sheet cells: a string starting with '=' is a formula. */
+export function sheetCells(rows: (string | number)[][]) {
+  const cells: { ref: string; value?: string; formula?: string }[] = []
+  rows.forEach((row, r) =>
+    row.forEach((v, c) => {
+      const ref = `${String.fromCharCode(65 + c)}${r + 1}`
+      if (typeof v === 'string' && v.startsWith('=')) cells.push({ ref, formula: v })
+      else cells.push({ ref, value: String(v) })
+    }),
+  )
+  return cells
+}
+
+/** The org chart, reminders, team questions, handovers, booking pages and calls. */
+async function seedEverydayWork(
+  d: DemoDataset,
+  run: Run,
+  person: (h: PersonHandle) => PersonPrincipal,
+  groupIds: Map<string, string>,
+  today: string,
+  monday: string,
+  counts: SeedCounts,
+  skip: (what: string) => void,
+) {
+  for (const s of d.seats) {
+    await run(OWNER, 'org.set_position', {
+      user_id: person(s.who).id,
+      title: s.who === OWNER ? 'Managing director' : d.teammates.find((t) => t.handle === s.who)!.title,
+      accountabilities: s.accountabilities,
+      reports_to_user_ids: s.reportsTo === null ? [] : [person(s.reportsTo).id],
+    })
+    counts.seats++
+  }
+  for (const r of d.reminders) {
+    await run(r.owner, 'reminders.create', {
+      title: r.title,
+      weekdays: r.weekdays,
+      time: r.time,
+      time_zone: d.timeZone,
+      ...(r.note === undefined ? {} : { note: r.note }),
+    })
+    counts.reminders++
+  }
+  for (const q of d.questions) {
+    const asked = await run(q.asker, 'questions.ask', {
+      text: q.text,
+      tags: q.tags,
+      ...(q.groups === undefined
+        ? { audience: 'company' }
+        : { audience: 'chosen', group_ids: q.groups.map((g) => groupIds.get(g)!) }),
+    })
+    const questionId = field(asked, ['id'], 'questions.ask')
+    counts.questions++
+    for (const a of q.answers) {
+      await run(a.by, 'questions.answer', { question_id: questionId, text: a.text })
+      counts.answers++
+    }
+  }
+  for (const h of d.handovers) {
+    const created = await run(h.owner, 'handover.create', {
+      title: h.title,
+      ...(h.to === undefined ? {} : { subject_id: person(h.to).id }),
+    })
+    const handoverId = field(created, ['id'], 'handover.create')
+    for (const e of h.entries) {
+      await run(h.owner, 'handover.add_entry', {
+        handover_id: handoverId,
+        topic: e.topic,
+        sentence: e.sentence,
+        status: e.status,
+        entry_on: today,
+        ...(e.link === undefined ? {} : { link: e.link }),
+      })
+    }
+    counts.handovers++
+  }
+  for (const b of d.bookingPages) {
+    await run(b.owner, 'calendar.create_booking_page', {
+      title: b.title,
+      duration_minutes: b.durationMinutes,
+      windows: b.windows,
+      time_zone: d.timeZone,
+    })
+    counts.bookingPages++
+  }
+  for (const c of d.calls) {
+    const day = addDays(monday, c.week * 7 + (c.weekday - 1))
+    try {
+      await run(c.host, 'calls.schedule', {
+        title: c.title,
+        user_ids: c.attendees.map((h) => person(h).id),
+        starts_at: zonedIso(day, c.start, d.timeZone),
+        duration_minutes: c.minutes,
+        time_zone: d.timeZone,
+        agenda: c.agenda.map((a) => ({ title: a.title, planned_minutes: a.minutes })),
+        ...(c.notes === undefined ? {} : { notes: c.notes }),
+      })
+    } catch (err) {
+      if (toolErrorCode(err) !== 'not_configured') throw err
+      skip(`calls: the call server is not set up on this server (${(err as Error).message})`)
+      break
+    }
+    counts.calls++
+  }
+}
+
+/** An instant as ISO (UTC) for a wall time on a day in a time zone. */
+export function zonedIso(day: string, hhmm: string, timeZone: string): string {
+  const guess = new Date(`${day}T${hhmm}:00Z`)
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(guess)
+  const get = (t: string) => Number(parts.find((p) => p.type === t)!.value)
+  const shown = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'))
+  return new Date(guess.getTime() - (shown - guess.getTime())).toISOString()
+}
+
+/** Brand social posts, the newsletter, Make a wish, AI co-workers, the CRM and the support chat. */
+async function seedOutreach(
+  d: DemoDataset,
+  run: Run,
+  person: (h: PersonHandle) => PersonPrincipal,
+  channelIds: Map<string, string>,
+  today: string,
+  counts: SeedCounts,
+  skip: (what: string) => void,
+  optional: Set<string>,
+  log: (line: string) => void,
+) {
+  for (const p of d.socialPosts) {
+    await run(OWNER, 'brand.social_post_create', {
+      title: p.title,
+      format: p.format,
+      graphic: {
+        headline: p.headline,
+        mode: p.mode,
+        ...(p.body === undefined ? {} : { body: p.body }),
+        ...(p.cta === undefined ? {} : { cta: p.cta }),
+      },
+      networks: p.networks,
+      captions: p.captions,
+      status: p.status,
+      ...(p.plannedDay === undefined ? {} : { plannedFor: addDays(today, p.plannedDay) }),
+    })
+    counts.socialPosts++
+  }
+
+  // Newsletter: the subscribers confirmed already (no confirmation mail); the campaign stays a draft.
+  const n = d.newsletter
+  const list = await run(OWNER, 'email.list_create', {
+    name: n.list.name,
+    emoji: n.list.emoji,
+    doubleOptIn: false,
+  })
+  const listId = field(list, ['id'], 'email.list_create')
+  await run(OWNER, 'email.contacts_bulk_add', {
+    listId,
+    contacts: n.subscribers.map((s) => ({ ...s, emailConfirmed: true, subscribed: true })),
+  })
+  counts.newsletterSubscribers = n.subscribers.length
+  const template = await run(OWNER, 'email.template_create', {
+    name: n.template.name,
+    format: 'owl',
+    description: n.template.description,
+    tags: n.template.tags,
+  })
+  await run(OWNER, 'email.campaign_create', {
+    name: n.campaign.name,
+    templateId: field(template, ['id'], 'email.template_create'),
+    listIds: [listId],
+    subject: n.campaign.subject,
+    preheader: n.campaign.preheader,
+  })
+  log(`brand: ${counts.socialPosts} social posts · email: newsletter list, template, campaign draft`)
+
+  for (const w of d.wishes) {
+    const wish = await run(w.author, 'contribute.propose', { title: w.title, kind: w.kind, area: w.area })
+    const id = field(wish, ['id'], 'contribute.propose')
+    for (const v of w.votes) await run(v.by, 'contribute.vote', { id, direction: v.direction })
+    counts.wishes++
+  }
+
+  const plan = asPlan(await run(OWNER, 'settings.plan_get', {}))
+
+  if (!plan.coworkers) skip('co-workers: the company’s plan does not include AI co-workers')
+  else {
+    for (const c of d.coworkers) {
+      const created = await run(OWNER, 'coworkers.create', {
+        template_id: c.template,
+        name: c.name,
+        avatar_preset: c.avatar,
+        reports_to_user_ids: [person(c.reportsTo).id],
+      })
+      const coworkerId = field(created, ['id'], 'coworkers.create')
+      if (c.rhythm) {
+        await run(OWNER, 'coworkers.rhythm_create', {
+          user_id: coworkerId,
+          weekdays: c.rhythm.weekdays,
+          time: c.rhythm.time,
+          time_zone: d.timeZone,
+          instruction: c.rhythm.instruction,
+          conversation_id: channelIds.get(c.rhythm.channel)!,
+          enabled: true,
+        })
+      }
+      counts.coworkers++
+    }
+  }
+
+  if (!optional.has('crm')) {
+    // Already listed in skipped: the module is not on this server.
+  } else if (!plan.crm) skip('crm: the company’s plan does not include the CRM')
+  else await seedCrm(d, run, person, today, counts)
+
+  if (optional.has('support')) await seedSupport(d, run, person, counts)
+  log(
+    `wishes: ${counts.wishes} · co-workers: ${counts.coworkers} · crm: ${counts.crmCompanies} companies, ${counts.crmPeople} people, ${counts.deals} deals · support: ${counts.supportSites} site`,
+  )
+}
+
+function asPlan(result: unknown): PlanFeatures {
+  const r = result as Partial<PlanFeatures> | null
+  if (!r || typeof r.coworkers !== 'boolean' || typeof r.crm !== 'boolean')
+    throw new Error(`settings.plan_get returned an unexpected shape: ${JSON.stringify(result)}`)
+  return { coworkers: r.coworkers, crm: r.crm }
+}
+
+/** Companies and people from the dataset's clients and contacts; deals in a pipeline; notes. */
+async function seedCrm(
+  d: DemoDataset,
+  run: Run,
+  person: (h: PersonHandle) => PersonPrincipal,
+  today: string,
+  counts: SeedCounts,
+) {
+  const companyRecord = new Map<string, string>()
+  for (const c of d.companies) {
+    const created = await run(OWNER, 'crm.record_create', {
+      object: 'companies',
+      matchOn: 'domains',
+      values: { name: c.name, domains: [c.domain], description: `${c.about} (${c.city})` },
+    })
+    companyRecord.set(c.id, field(created, ['record', 'id'], 'crm.record_create'))
+    counts.crmCompanies++
+  }
+  const personRecord = new Map<string, string>()
+  for (const c of d.contacts) {
+    const created = await run(c.owner, 'crm.record_create', {
+      object: 'people',
+      matchOn: 'email_addresses',
+      values: {
+        name: c.name,
+        email_addresses: [c.email],
+        job_title: c.title,
+        company: companyRecord.get(c.company)!,
+        description: c.whyRelevant,
+        ...(c.phone ? { phone_numbers: [c.phone] } : {}),
+      },
+    })
+    personRecord.set(c.id, field(created, ['record', 'id'], 'crm.record_create'))
+    counts.crmPeople++
+  }
+  const pipeline = await run(OWNER, 'crm.list_create', {
+    title: d.crm.pipeline.title,
+    object: 'deals',
+    stages: d.crm.pipeline.stages,
+    visibility: 'team',
+  })
+  const listId = field(pipeline, ['list', 'id'], 'crm.list_create')
+  for (const deal of d.crm.deals) {
+    const created = await run(deal.owner, 'crm.record_create', {
+      object: 'deals',
+      values: {
+        name: deal.name,
+        stage: deal.dealStage,
+        owner: person(deal.owner).id,
+        value: deal.valueEur,
+        close_date: addDays(today, deal.closeDay),
+        associated_company: companyRecord.get(deal.company)!,
+        associated_people: deal.people.map((p) => personRecord.get(p)!),
+      },
+    })
+    const recordId = field(created, ['record', 'id'], 'crm.record_create')
+    await run(deal.owner, 'crm.list_entry_add', { listId, recordId, values: { stage: deal.pipelineStage } })
+    if (deal.note !== undefined) await run(deal.owner, 'crm.note_add', { recordId, body: deal.note })
+    counts.deals++
+  }
+  for (const note of d.crm.companyNotes) {
+    await run(note.author, 'crm.note_add', {
+      recordId: companyRecord.get(note.company)!,
+      title: note.title,
+      body: note.body,
+    })
+  }
+}
+
+/** The support chat: the site, its areas and rules, who is on duty, what it answers from. */
+async function seedSupport(
+  d: DemoDataset,
+  run: Run,
+  person: (h: PersonHandle) => PersonPrincipal,
+  counts: SeedCounts,
+) {
+  const s = d.support
+  await run(OWNER, 'support.site_create', { name: s.site.name, allowedOrigins: s.site.origins })
+  counts.supportSites++
+  await run(OWNER, 'support.rules_set', { areas: s.areas, pickupMinutes: s.pickupMinutes })
+  await run(OWNER, 'support.duty_set', {
+    defaultPersonId: person(s.defaultPerson).id,
+    slots: s.duty.map((slot) => ({
+      personId: person(slot.who).id,
+      weekday: slot.weekday,
+      start: slot.start,
+      end: slot.end,
+      timeZone: d.timeZone,
+    })),
+  })
+  await run(OWNER, 'support.knowledge_sources_set', {
+    websitePages: true,
+    driveFolderId: null,
+    wikiPages: [],
+  })
 }

@@ -40,7 +40,12 @@ function fakeRegistry(roster: { members: { id: string; email: string; role: stri
           case 'memory.create_task':
             return { task: { id } }
           case 'messages.create_channel':
+          case 'messages.open_dm':
             return { conversation: { id } }
+          case 'messages.post':
+            return { message: { id } }
+          case 'settings.plan_get':
+            return { limited: false, coworkers: true, crm: true }
           case 'drive.create_folder':
             return { folder: { id } }
           case 'drive.create_document':

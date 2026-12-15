@@ -17,6 +17,11 @@ function fakeRegistry(
     invites?: { email: string }[]
     gate?: Set<string>
     inactive?: string[]
+    /** Modules this server does not have. */
+    absent?: string[]
+    plan?: { coworkers: boolean; crm: boolean }
+    /** Tools that refuse with this error code. */
+    refuse?: Record<string, string>
   } = {},
 ) {
   const calls: Call[] = []
@@ -36,6 +41,8 @@ function fakeRegistry(
           tool,
         })
       }
+      const refusal = opts.refuse?.[tool]
+      if (refusal) throw new TestToolError(refusal, `${tool}: ${refusal}`)
       const id = `${tool}-${++n}`
       switch (tool) {
         case 'members.list':
@@ -53,10 +60,20 @@ function fakeRegistry(
             'drive',
             'brand',
             'website',
-          ].map((m) => ({
-            id: m,
-            active: !(opts.inactive ?? []).includes(m),
-          }))
+            'calls',
+            'coworkers',
+            'contribute',
+            'email',
+            'crm',
+            'support',
+          ]
+            .filter((m) => !(opts.absent ?? []).includes(m))
+            .map((m) => ({ id: m, active: !(opts.inactive ?? []).includes(m) }))
+        case 'settings.plan_get':
+          return {
+            limited: true,
+            ...(opts.plan ?? { coworkers: true, crm: true }),
+          }
         case 'kernel.approvals_decide': {
           const k = pendingFor.get(String(i.approval_id))
           if (k) approved.add(k)
@@ -67,11 +84,25 @@ function fakeRegistry(
         case 'memory.create_task':
           return { task: { id } }
         case 'messages.create_channel':
+        case 'messages.open_dm':
           return { conversation: { id } }
+        case 'messages.post':
+          return { message: { id }, parent: null }
+        case 'crm.record_create':
+          return { record: { id }, created: true, kept: [] }
+        case 'crm.list_create':
+          return { list: { id } }
         case 'contacts.create':
         case 'tasks.assign':
         case 'brand.set_create':
         case 'memory.create_text_file':
+        case 'members.group_create':
+        case 'questions.ask':
+        case 'handover.create':
+        case 'email.list_create':
+        case 'email.template_create':
+        case 'contribute.propose':
+        case 'coworkers.create':
           return { id }
         case 'drive.create_folder':
           return { folder: { id } }
@@ -130,6 +161,18 @@ describe('seedDemoCompany', () => {
       'brand.set_create',
       'website.create_page',
       'memory.create_text_file',
+      'org.set_position',
+      'reminders.create',
+      'questions.ask',
+      'handover.create',
+      'calendar.create_booking_page',
+      'calls.schedule',
+      'brand.social_post_create',
+      'email.list_create',
+      'contribute.propose',
+      'coworkers.create',
+      'crm.record_create',
+      'support.site_create',
     ]
     const positions = sequence.map(first)
     expect(positions.every((p) => p >= 0)).toBe(true)
@@ -177,7 +220,66 @@ describe('seedDemoCompany', () => {
       docs: northwind.docs.length,
       pages: northwind.pages.length,
       memories: northwind.memories.length,
+      replies: northwind.replies.length,
+      reactions: northwind.reactions.length,
+      dms: northwind.dms.length,
+      reminders: northwind.reminders.length,
+      questions: northwind.questions.length,
+      handovers: northwind.handovers.length,
+      bookingPages: northwind.bookingPages.length,
+      calls: northwind.calls.length,
+      workbooks: northwind.workbooks.length,
+      decks: northwind.decks.length,
+      socialPosts: northwind.socialPosts.length,
+      wishes: northwind.wishes.length,
+      coworkers: northwind.coworkers.length,
+      crmCompanies: northwind.companies.length,
+      crmPeople: northwind.contacts.length,
+      deals: northwind.crm.deals.length,
+      supportSites: 1,
+      skipped: [],
     })
+
+    // Replies hang under their message; the newsletter subscribers are stored confirmed (no mail).
+    const replies = calls.filter((c) => c.tool === 'messages.post' && c.input.parent_id)
+    expect(replies).toHaveLength(northwind.replies.length)
+    const bulk = calls.find((c) => c.tool === 'email.contacts_bulk_add')!
+    expect(
+      (bulk.input.contacts as { emailConfirmed: boolean }[]).every((c) => c.emailConfirmed),
+    ).toBe(true)
+    // Calls invite colleagues only: no guest mail to the made-up addresses.
+    expect(calls.filter((c) => c.tool === 'calls.schedule').every((c) => !c.input.guests)).toBe(
+      true,
+    )
+    // A call at 14:00 Hamburg time on this Thursday (CET, UTC+1).
+    expect(calls.find((c) => c.tool === 'calls.schedule')!.input.starts_at).toBe(
+      '2026-11-26T13:00:00.000Z',
+    )
+  })
+
+  it('names what this server cannot hold in skipped, and seeds the rest', async () => {
+    const { registry, calls } = fakeRegistry({
+      absent: ['support'],
+      plan: { coworkers: false, crm: false },
+      refuse: { 'calls.schedule': 'not_configured' },
+    })
+    const { d } = deps(registry)
+    const counts = await seedDemoCompany(northwind, d)
+    expect(counts.skipped).toHaveLength(4)
+    expect(counts.skipped.join('\n')).toMatch(/support: the module is not installed/)
+    expect(counts.skipped.join('\n')).toMatch(/co-workers: the company’s plan/)
+    expect(counts.skipped.join('\n')).toMatch(/crm: the company’s plan/)
+    expect(counts.skipped.join('\n')).toMatch(/calls: the call server is not set up/)
+    for (const tool of ['support.site_create', 'coworkers.create', 'crm.record_create'])
+      expect(calls.some((c) => c.tool === tool)).toBe(false)
+    expect(counts.calls).toBe(0)
+    expect(counts.wishes).toBe(northwind.wishes.length)
+  })
+
+  it('fails loud on any other refusal of a call', async () => {
+    const { registry } = fakeRegistry({ refuse: { 'calls.schedule': 'forbidden' } })
+    const { d } = deps(registry)
+    await expect(seedDemoCompany(northwind, d)).rejects.toThrow(/calls.schedule: forbidden/)
   })
 
   it('has the owner approve a gated call (the approval mode applies) and retries it once', async () => {

@@ -26,7 +26,7 @@ export const demoManifest: OfficialModuleManifestFull = {
   internal: true,
   version: '0.1.0',
   description:
-    'Fills a freshly claimed company with Northwind Studio, a made-up design agency: people, contacts, projects, messages, calendar, documents, brand and website.',
+    'Fills a freshly claimed company with Northwind Studio, a made-up design agency, so every module has examples: people and org chart, contacts and CRM, projects, tasks, reminders, questions and handovers, messages, calendar, booking pages and calls, documents, sheets and decks, brand and social posts, newsletter, website, support chat, AI co-workers and Make a wish.',
   tools: [...DEMO_TOOL_NAMES],
   permissions: { roles: ['admin', 'agent'] },
   // The seed publishes website pages and makes member accounts (public); login-free guest access

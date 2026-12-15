@@ -1,13 +1,24 @@
 import type { DemoDataset } from '../types'
+import {
+  coworkers,
+  crm,
+  decks,
+  newsletter,
+  socialPosts,
+  support,
+  wishes,
+  workbooks,
+} from './business'
 import { events } from './calendar'
 import { contacts } from './contacts'
 import { brand, docs, driveFolder, pages } from './documents'
 import { memories } from './memories'
-import { channels, messages } from './messages'
+import { channels, dms, messages, reactions, replies } from './messages'
 import { projects } from './projects'
 import { companies, EMAIL_DOMAIN, groups, teammates } from './team'
+import { bookingPages, calls, handovers, questions, reminders, seats } from './workspace'
 
-/** Northwind Studio: a made-up 6-person design and web agency in Hamburg. */
+/** Northwind Studio: a made-up 6-person design and web agency in Hamburg. Every module has something in it. */
 export const northwind: DemoDataset = {
   companyName: 'Northwind Studio',
   emailDomain: EMAIL_DOMAIN,
@@ -25,4 +36,21 @@ export const northwind: DemoDataset = {
   brand,
   pages,
   memories,
+  replies,
+  reactions,
+  dms,
+  reminders,
+  questions,
+  handovers,
+  bookingPages,
+  calls,
+  crm,
+  seats,
+  coworkers,
+  wishes,
+  socialPosts,
+  newsletter,
+  support,
+  workbooks,
+  decks,
 }
