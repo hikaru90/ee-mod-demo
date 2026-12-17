@@ -277,6 +277,10 @@ describe('seedDemoCompany', () => {
     expect(calls.find((c) => c.tool === 'calls.schedule')!.input.starts_at).toBe(
       '2026-11-26T13:00:00.000Z',
     )
+    // Calls refuse a past start: every call is booked after now (a slot already gone this week moves a week on).
+    const starts = calls.filter((c) => c.tool === 'calls.schedule').map((c) => String(c.input.starts_at))
+    expect(starts.length).toBeGreaterThan(0)
+    expect(starts.every((at) => new Date(at).getTime() > NOW.getTime())).toBe(true)
   })
 
   it('names what this server cannot hold in skipped, and seeds the rest', async () => {

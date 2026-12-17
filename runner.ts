@@ -574,7 +574,7 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
   }
   deps.log(`memory: ${counts.memories} shared notes`)
 
-  await seedEverydayWork(d, run, person, groupIds, today, monday, counts, skip)
+  await seedEverydayWork(d, run, person, groupIds, today, monday, deps.now, counts, skip)
   await seedOutreach(d, run, person, channelIds, today, counts, skip, optional, deps.log)
 
   return counts
@@ -603,6 +603,7 @@ async function seedEverydayWork(
   groupIds: Map<string, string>,
   today: string,
   monday: string,
+  now: Date,
   counts: SeedCounts,
   skip: (what: string) => void,
 ) {
@@ -668,12 +669,17 @@ async function seedEverydayWork(
     counts.bookingPages++
   }
   for (const c of d.calls) {
-    const day = addDays(monday, c.week * 7 + (c.weekday - 1))
+    // Calls refuse a start in the past (calls ≥ 1.5): a slot of this week that has already gone by is
+    // booked the same weekday and time next week, so seeding works on any day of the week.
+    let startsAt = zonedIso(addDays(monday, c.week * 7 + (c.weekday - 1)), c.start, d.timeZone)
+    if (new Date(startsAt).getTime() <= now.getTime()) {
+      startsAt = zonedIso(addDays(monday, (c.week + 1) * 7 + (c.weekday - 1)), c.start, d.timeZone)
+    }
     try {
       await run(c.host, 'calls.schedule', {
         title: c.title,
         user_ids: c.attendees.map((h) => person(h).id),
-        starts_at: zonedIso(day, c.start, d.timeZone),
+        starts_at: startsAt,
         duration_minutes: c.minutes,
         time_zone: d.timeZone,
         agenda: c.agenda.map((a) => ({ title: a.title, planned_minutes: a.minutes })),
