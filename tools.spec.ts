@@ -7,6 +7,7 @@ import {
 } from 'eigen-sdk/official'
 import { bindTestHost, TestToolError } from 'eigen-sdk/official/test-kernel'
 import { northwind } from './data/dataset'
+import { northwindDe } from './data/de/dataset'
 import {
   DEMO_GUEST_ACCESS_GET_TOOL,
   DEMO_GUEST_ACCESS_SET_TOOL,
@@ -21,18 +22,26 @@ const OWNER_ID = 'u-owner'
 const ADMIN_ID = 'u-admin'
 
 /** A registry that answers the seed's reads and ids; every call is recorded. */
-function fakeRegistry(roster: { members: { id: string; email: string; role: string }[]; invites: { email: string }[] }) {
+function fakeRegistry(
+  roster: { members: { id: string; email: string; role: string }[]; invites: { email: string }[] },
+  language: 'en' | 'de' | null = null,
+) {
   const calls: { tool: string; as: string; kind: string }[] = []
+  const inputs: { tool: string; input: unknown }[] = []
   let n = 0
   return {
     calls,
+    inputs,
     registry: {
-      async execute(tool: string, _input: unknown, ctx: ToolContext) {
+      async execute(tool: string, input: unknown, ctx: ToolContext) {
         calls.push({ tool, as: ctx.principal.id, kind: ctx.principal.kind })
+        inputs.push({ tool, input })
         const id = `${tool}-${++n}`
         switch (tool) {
           case 'members.list':
             return roster
+          case 'members.get_company_language':
+            return { locale: language, effective: language ?? 'en' }
           case 'kernel.module_list':
             return SEED_MODULES.map((id) => ({ id, active: true }))
           case 'memory.create_project':
@@ -93,8 +102,8 @@ function ports(): DemoPorts & { added: string[]; audited: unknown[] } {
   }
 }
 
-function tools(roster: Roster = FRESH) {
-  const { registry, calls } = fakeRegistry(roster)
+function tools(roster: Roster = FRESH, language: 'en' | 'de' | null = null) {
+  const { registry, calls, inputs } = fakeRegistry(roster, language)
   const p = ports()
   const list = createDemoTools({
     registry: () => registry,
@@ -103,7 +112,7 @@ function tools(roster: Roster = FRESH) {
     log: () => {},
   })
   const by = Object.fromEntries(list.map((t) => [t.name, t]))
-  return { by, calls, ports: p }
+  return { by, calls, inputs, ports: p }
 }
 
 const as = (id: string, kind: 'human' | 'agent' = 'human'): ToolContext => ({
@@ -140,7 +149,7 @@ describe('demo tools', () => {
     const { by, calls, ports: p } = tools()
     // The owner's own MCP key arrives as an agent principal carrying the owner's id.
     const out = (await by[DEMO_SEED_TOOL]!.handler(as(OWNER_ID, 'agent'), {})) as Record<string, unknown>
-    expect(out).toMatchObject({ seeded: 'Northwind Studio', teammates: 5, messages: northwind.messages.length })
+    expect(out).toMatchObject({ seeded: 'Northwind Studio', language: 'en', teammates: 5, messages: northwind.messages.length })
     expect(p.added).toEqual(['lena', 'jonas', 'mira', 'tarek', 'sophie'])
     expect(calls.length).toBeGreaterThan(100)
     expect(calls.every((c) => c.kind === 'human')).toBe(true)
@@ -149,17 +158,35 @@ describe('demo tools', () => {
     )
   })
 
+  it('writes the demo company in the company’s language: German when it speaks German, English when it never chose one', async () => {
+    const posted = (inputs: { tool: string; input: unknown }[]) =>
+      inputs.filter((c) => c.tool === 'messages.create_channel').map((c) => (c.input as { name: string }).name)
+
+    const german = tools(FRESH, 'de')
+    expect(await german.by[DEMO_SEED_TOOL]!.handler(as(OWNER_ID), {})).toMatchObject({ language: 'de' })
+    expect(posted(german.inputs)).toEqual(northwindDe.channels.map((c) => c.name))
+    expect(posted(german.inputs)).toContain('allgemein')
+    const germanPosts = german.inputs.filter((c) => c.tool === 'messages.post').map((c) => (c.input as { body: string }).body)
+    expect(germanPosts.slice(0, northwindDe.messages.length)).toEqual(northwindDe.messages.map((m) => m.body))
+    const ownerSeat = german.inputs.find((c) => c.tool === 'org.set_position' && (c.input as { user_id: string }).user_id === OWNER_ID)
+    expect(ownerSeat?.input).toMatchObject({ title: 'Geschäftsführung' })
+
+    const unset = tools(FRESH, null)
+    expect(await unset.by[DEMO_SEED_TOOL]!.handler(as(OWNER_ID), {})).toMatchObject({ language: 'en' })
+    expect(posted(unset.inputs)).toEqual(northwind.channels.map((c) => c.name))
+  })
+
   it('refuses an already-seeded company and one that is not freshly claimed, writing nothing', async () => {
     const seeded = tools({
       members: [...FRESH.members, { id: 'u-lena', email: 'lena.hoffmann@northwind-studio.example', role: 'admin' }],
       invites: [],
     })
     await expect(seeded.by[DEMO_SEED_TOOL]!.handler(as(OWNER_ID), {})).rejects.toThrow(/already seeded/)
-    expect(seeded.calls.map((c) => c.tool)).toEqual(['members.list'])
+    expect(seeded.calls.map((c) => c.tool)).toEqual(['members.get_company_language', 'members.list'])
 
     const busy = tools({ members: FRESH.members, invites: [{ email: 'someone@else.test' }] })
     await expect(busy.by[DEMO_SEED_TOOL]!.handler(as(OWNER_ID), {})).rejects.toThrow(/not empty/)
-    expect(busy.calls.map((c) => c.tool)).toEqual(['members.list'])
+    expect(busy.calls.map((c) => c.tool)).toEqual(['members.get_company_language', 'members.list'])
     expect(busy.ports.added).toEqual([])
   })
 

@@ -391,7 +391,7 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
       const due = addDays(today, t.dueDay)
       if (t.assignee === p.lead) {
         const task = await run(p.lead, 'memory.create_task', {
-          title: `${t.title}, due ${due}`,
+          title: `${t.title}, ${d.dueLabel} ${due}`,
           project_entity_id: projectId,
         })
         if (t.done)
@@ -610,7 +610,7 @@ async function seedEverydayWork(
   for (const s of d.seats) {
     await run(OWNER, 'org.set_position', {
       user_id: person(s.who).id,
-      title: s.who === OWNER ? 'Managing director' : d.teammates.find((t) => t.handle === s.who)!.title,
+      title: s.who === OWNER ? d.ownerTitle : d.teammates.find((t) => t.handle === s.who)!.title,
       accountabilities: s.accountabilities,
       reports_to_user_ids: s.reportsTo === null ? [] : [person(s.reportsTo).id],
     })

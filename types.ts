@@ -316,8 +316,17 @@ export type Workbook = { name: string; author: PersonHandle; sheet: (string | nu
 /** A slide deck artifact in Drive (Markdown slides). */
 export type Deck = { name: string; author: PersonHandle; slides: string[] }
 
+/** The languages the demo company is written in: the company's language picks one (demo.seed_company). */
+export type DemoLocale = 'en' | 'de'
+
 export type DemoDataset = {
+  /** The language every text in this dataset is written in. */
+  locale: DemoLocale
   companyName: string
+  /** The owner's seat title in the org chart (the owner plays the managing director). */
+  ownerTitle: string
+  /** Joins an owner's own task title and its due day: "<title>, <dueLabel> <YYYY-MM-DD>". */
+  dueLabel: string
   /** Every teammate's email ends in @<emailDomain>; the "already seeded" marker. */
   emailDomain: string
   timeZone: string

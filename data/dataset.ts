@@ -20,7 +20,10 @@ import { bookingPages, calls, handovers, questions, reminders, seats } from './w
 
 /** Northwind Studio: a made-up 6-person design and web agency in Hamburg. Every module has something in it. */
 export const northwind: DemoDataset = {
+  locale: 'en',
   companyName: 'Northwind Studio',
+  ownerTitle: 'Managing director',
+  dueLabel: 'due',
   emailDomain: EMAIL_DOMAIN,
   timeZone: 'Europe/Berlin',
   teammates,

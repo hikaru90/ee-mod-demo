@@ -1,4 +1,4 @@
-import type { DemoDataset, Teammate } from './types'
+import type { DemoDataset, DemoLocale, Teammate } from './types'
 import { z } from 'zod'
 import {
   GUEST_ACCESS_DEFAULT_AI_CALLS_PER_IP,
@@ -6,9 +6,11 @@ import {
   GUEST_ACCESS_MAX_AI_CALLS_PER_IP,
   toolError,
   type ModuleAuth,
+  type ToolContext,
   type ToolDescriptor,
 } from 'eigen-sdk/official'
 import { northwind } from './data/dataset'
+import { northwindDe } from './data/de/dataset'
 import {
   DEMO_GUEST_ACCESS_GET_TOOL,
   DEMO_GUEST_ACCESS_SET_TOOL,
@@ -44,7 +46,8 @@ export type DemoToolsOptions = {
   registry: () => SeedDeps['registry']
   /** The server's side (live.ts demoPorts(ctx)). */
   ports: () => Promise<DemoPorts>
-  dataset?: DemoDataset
+  /** The demo company in each language; the company's language (members.get_company_language) picks one. */
+  datasets?: Record<DemoLocale, DemoDataset>
   now?: () => Date
   log?: (line: string) => void
 }
@@ -73,8 +76,18 @@ const guestAccessSetInput = z
   })
   .strict()
 
+/** The language the company speaks (members.get_company_language's effective locale), or fail loud. */
+export function asCompanyLocale(result: unknown): DemoLocale {
+  const effective = (result as { effective?: unknown } | null)?.effective
+  if (effective !== 'en' && effective !== 'de')
+    throw new Error(`members.get_company_language returned an unexpected shape: ${JSON.stringify(result)}`)
+  return effective
+}
+
 export function createDemoTools(opts: DemoToolsOptions): ToolDescriptor[] {
-  const dataset = opts.dataset ?? northwind
+  const datasets = opts.datasets ?? { en: northwind, de: northwindDe }
+  // Names, addresses and the "seeded" marker are the same in every language.
+  const dataset = datasets.en
   const ports = opts.ports
   const now = opts.now ?? (() => new Date())
   const log = opts.log ?? ((line: string) => console.info(`[demo] ${line}`))
@@ -82,7 +95,7 @@ export function createDemoTools(opts: DemoToolsOptions): ToolDescriptor[] {
     {
       name: DEMO_SEED_TOOL,
       module: DEMO_MODULE_ID,
-      summary: `Fill this freshly claimed company with the demo company ${dataset.companyName}: teammates (real members, fictitious addresses, no mail sent), groups and the org chart, contacts and pipeline, projects with milestones and tasks, reminders, team questions, handovers, channels with threads and reactions, direct messages, calendar events, booking pages, calls with agendas, Drive documents, a workbook and a slide deck, brand voice and social posts, a newsletter list, email and campaign draft (nothing is sent), Make a wish proposals, AI co-workers and the CRM (when the plan includes them), the support chat, published website pages and shared notes, dated around today. A part this server cannot hold (a module not installed, the plan, no call server) is left out and named in skipped. Owner only. Refused, writing nothing, when the company is already seeded or is not freshly claimed (the owner must be the only member, with no open invites). Takes a while; returns what was made.`,
+      summary: `Fill this freshly claimed company with the demo company ${dataset.companyName}: teammates (real members, fictitious addresses, no mail sent), groups and the org chart, contacts and pipeline, projects with milestones and tasks, reminders, team questions, handovers, channels with threads and reactions, direct messages, calendar events, booking pages, calls with agendas, Drive documents, a workbook and a slide deck, brand voice and social posts, a newsletter list, email and campaign draft (nothing is sent), Make a wish proposals, AI co-workers and the CRM (when the plan includes them), the support chat, published website pages and shared notes, dated around today, written in the company's language (Settings → Members; English when none is set — set it first for another). A part this server cannot hold (a module not installed, the plan, no call server) is left out and named in skipped. Owner only. Refused, writing nothing, when the company is already seeded or is not freshly claimed (the owner must be the only member, with no open invites). Takes a while; returns what was made.`,
       auditClass: 'mutate',
       // Publishes website pages to the world and makes member accounts.
       approvalRisk: 'public',
@@ -100,14 +113,23 @@ export function createDemoTools(opts: DemoToolsOptions): ToolDescriptor[] {
           )
         }
         const owner = await p.personOf(ctx.principal.id)
-        const counts = await seedDemoCompany(dataset, {
+        // Written in the company's language (Settings → Members), English when it never chose one.
+        // Read as the owner in person, like every call of the seed (never as the calling agent).
+        const asOwner: ToolContext = {
+          principal: { id: owner.id, kind: 'human', roles: owner.roles },
+          requestId: crypto.randomUUID(),
+        }
+        const locale = asCompanyLocale(
+          await opts.registry().execute('members.get_company_language', {}, asOwner),
+        )
+        const counts = await seedDemoCompany(datasets[locale], {
           registry: opts.registry(),
           owner,
           addTeammate: (t) => p.addTeammate(owner, t),
           now: now(),
           log,
         })
-        return { seeded: dataset.companyName, ...counts }
+        return { seeded: dataset.companyName, language: locale, ...counts }
       },
     },
     {
