@@ -68,8 +68,18 @@ export type SeedCounts = {
   skipped: string[]
 }
 
-export class AlreadySeededError extends Error {}
-export class SeedRefusedError extends Error {}
+/** Refused because the demo company is already there; `facts` word it for the reader (tools.ts). */
+export class AlreadySeededError extends Error {
+  constructor(message: string, readonly facts: { company: string; members: string }) {
+    super(message)
+  }
+}
+/** Refused before writing; `facts` (when the company is not fresh) word it for the reader (tools.ts). */
+export class SeedRefusedError extends Error {
+  constructor(message: string, readonly facts?: { members: number; invites: number }) {
+    super(message)
+  }
+}
 
 /** The modules whose tools the seed uses; switched on first when off. */
 export const SEED_MODULES = [
@@ -286,11 +296,13 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
   if (state.seeded) {
     throw new AlreadySeededError(
       `${d.companyName} is already seeded on this company (${state.seededMembers.join(', ')}); refusing to seed twice.`,
+      { company: d.companyName, members: state.seededMembers.join(', ') },
     )
   }
   if (!state.fresh) {
     throw new SeedRefusedError(
       `the company is not empty (${state.members} members, ${state.openInvites} open invites): the demo seed fills a freshly claimed company only.`,
+      { members: state.members, invites: state.openInvites },
     )
   }
 

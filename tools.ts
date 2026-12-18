@@ -5,6 +5,7 @@ import {
   GUEST_ACCESS_DEFAULT_EMAIL,
   GUEST_ACCESS_MAX_AI_CALLS_PER_IP,
   toolError,
+  toolLocale,
   type ModuleAuth,
   type ToolContext,
   type ToolDescriptor,
@@ -18,7 +19,8 @@ import {
   DEMO_SEED_TOOL,
   DEMO_STATUS_TOOL,
 } from './manifest'
-import { asMembersList, seedDemoCompany, seedState, type PersonPrincipal, type SeedDeps } from './runner'
+import { demoMessages as m } from './messages'
+import { AlreadySeededError, asMembersList, SeedRefusedError, seedDemoCompany, seedState, type PersonPrincipal, type SeedDeps } from './runner'
 
 /**
  * demo.* kernel tools (plan/phase-demo-company.md DC1): the seed runs inside
@@ -107,10 +109,7 @@ export function createDemoTools(opts: DemoToolsOptions): ToolDescriptor[] {
         const p = await ports()
         // The owner's own act: their session, their API key, or the brain acting for them.
         if ((await p.roleOf(ctx.principal.id)) !== 'owner') {
-          throw toolError(
-            'permission_denied',
-            `${DEMO_SEED_TOOL} is the owner's: only the person who claimed the company seeds it`,
-          )
+          throw toolError('permission_denied', m.t('demo_seed_owner_only', await toolLocale(ctx)))
         }
         const owner = await p.personOf(ctx.principal.id)
         // Written in the company's language (Settings → Members), English when it never chose one.
@@ -128,6 +127,13 @@ export function createDemoTools(opts: DemoToolsOptions): ToolDescriptor[] {
           addTeammate: (t) => p.addTeammate(owner, t),
           now: now(),
           log,
+        }).catch(async (err: unknown) => {
+          // The refusals the caller reads, in their language (the English original stays the cause).
+          if (err instanceof AlreadySeededError)
+            throw new AlreadySeededError(m.t('demo_seed_already', await toolLocale(ctx), err.facts), err.facts)
+          if (err instanceof SeedRefusedError && err.facts)
+            throw new SeedRefusedError(m.t('demo_seed_not_fresh', await toolLocale(ctx), err.facts), err.facts)
+          throw err
         })
         return { seeded: dataset.companyName, language: locale, ...counts }
       },

@@ -5,7 +5,7 @@ import {
   type GuestAccessView,
   type ToolContext,
 } from 'eigen-sdk/official'
-import { bindTestHost, TestToolError } from 'eigen-sdk/official/test-kernel'
+import { bindTestHost, bindTestReaderLocale, TestToolError } from 'eigen-sdk/official/test-kernel'
 import { northwind } from './data/dataset'
 import { northwindDe } from './data/de/dataset'
 import {
@@ -143,6 +143,19 @@ describe('demo tools', () => {
     await expect(by[DEMO_SEED_TOOL]!.handler(as('u-stranger'), {})).rejects.toBeInstanceOf(TestToolError)
     expect(calls).toEqual([])
     expect(p.added).toEqual([])
+  })
+
+  it('refuses in the caller’s language: a German-speaking admin reads the refusal in German', async () => {
+    bindTestReaderLocale('en', { people: { [ADMIN_ID]: 'de' } })
+    try {
+      const { by } = tools()
+      await expect(by[DEMO_SEED_TOOL]!.handler(as(ADMIN_ID), {})).rejects.toMatchObject({
+        code: 'permission_denied',
+        message: 'Nur die Person, die das Unternehmen angelegt hat, kann es mit der Demo-Firma füllen.',
+      })
+    } finally {
+      bindTestReaderLocale('en')
+    }
   })
 
   it('seeds as the owner: every call runs as a person (the owner, or the teammate), never as the calling agent', async () => {
