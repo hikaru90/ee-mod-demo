@@ -1,4 +1,4 @@
-import type { BookingPage, Handover, Reminder, ScheduledCall, Seat, TeamQuestion } from '../../types'
+import type { BookingPage, Reminder, ScheduledCall, Seat, TeamQuestion } from '../../types'
 
 /** Wiederkehrende Erinnerungen (Gedächtnis › Erinnerungen); Sophie hat ihre, weil Besucher:innen ihren Platz nutzen. */
 export const reminders: Reminder[] = [
@@ -56,49 +56,6 @@ export const questions: TeamQuestion[] = [
     answers: [
       { by: 'jonas', text: 'Wieder beim Portugiesen im Portugiesenviertel?' },
       { by: 'lena', text: '+1 für den Portugiesen.' },
-    ],
-  },
-]
-
-/** Übergaben (Gedächtnis › Übergabe). */
-export const handovers: Handover[] = [
-  {
-    owner: 'jonas',
-    title: 'Übergabe an Tarek (Jonas hat Freitag frei)',
-    to: 'tarek',
-    entries: [
-      {
-        topic: 'Acme-Depotfeed',
-        sentence: 'Die JSON-Spezifikation liegt bei Emre Yilmaz; er hat noch nicht geantwortet.',
-        status: 'in_progress',
-      },
-      {
-        topic: 'Lasttest Museum',
-        sentence: 'Das Lasttest-Skript liegt im Repo; es läuft am Donnerstag gegen Staging.',
-        status: 'for_info',
-      },
-      {
-        topic: 'Nordlicht-Release',
-        sentence: 'Version 0.9 der Komponentenbibliothek wartet auf ein Go von Birte Jansen.',
-        status: 'decision_needed',
-      },
-    ],
-  },
-  {
-    owner: 'mira',
-    title: 'Kundenbetreuung: offene Punkte',
-    entries: [
-      {
-        topic: 'Angebot Kranich Bikes',
-        sentence: 'Das Angebot liegt bei der Geschäftsführung von Kranich, die am Dienstag tagt.',
-        status: 'in_progress',
-        link: '/m/crm',
-      },
-      {
-        topic: 'Erstgespräch Fjord Health',
-        sentence: 'Dr. Nils Berg hat um ein Gespräch nächste Woche gebeten; ein Termin steht noch nicht.',
-        status: 'decision_needed',
-      },
     ],
   },
 ]

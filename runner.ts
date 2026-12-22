@@ -49,7 +49,6 @@ export type SeedCounts = {
   reminders: number
   questions: number
   answers: number
-  handovers: number
   milestones: number
   bookingPages: number
   calls: number
@@ -231,7 +230,6 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
     reminders: 0,
     questions: 0,
     answers: 0,
-    handovers: 0,
     milestones: 0,
     bookingPages: 0,
     calls: 0,
@@ -586,7 +584,7 @@ export async function seedDemoCompany(d: DemoDataset, deps: SeedDeps): Promise<S
   }
   deps.log(`memory: ${counts.memories} shared notes`)
 
-  await seedEverydayWork(d, run, person, groupIds, today, monday, deps.now, counts, skip)
+  await seedEverydayWork(d, run, person, groupIds, monday, deps.now, counts, skip)
   await seedOutreach(d, run, person, channelIds, today, counts, skip, optional, deps.log)
 
   return counts
@@ -607,13 +605,12 @@ export function sheetCells(rows: (string | number)[][]) {
   return cells
 }
 
-/** The org chart, reminders, team questions, handovers, booking pages and calls. */
+/** The org chart, reminders, team questions, booking pages and calls. */
 async function seedEverydayWork(
   d: DemoDataset,
   run: Run,
   person: (h: PersonHandle) => PersonPrincipal,
   groupIds: Map<string, string>,
-  today: string,
   monday: string,
   now: Date,
   counts: SeedCounts,
@@ -652,24 +649,6 @@ async function seedEverydayWork(
       await run(a.by, 'questions.answer', { question_id: questionId, text: a.text })
       counts.answers++
     }
-  }
-  for (const h of d.handovers) {
-    const created = await run(h.owner, 'handover.create', {
-      title: h.title,
-      ...(h.to === undefined ? {} : { subject_id: person(h.to).id }),
-    })
-    const handoverId = field(created, ['id'], 'handover.create')
-    for (const e of h.entries) {
-      await run(h.owner, 'handover.add_entry', {
-        handover_id: handoverId,
-        topic: e.topic,
-        sentence: e.sentence,
-        status: e.status,
-        entry_on: today,
-        ...(e.link === undefined ? {} : { link: e.link }),
-      })
-    }
-    counts.handovers++
   }
   for (const b of d.bookingPages) {
     await run(b.owner, 'calendar.create_booking_page', {

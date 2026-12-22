@@ -185,19 +185,6 @@ export type TeamQuestion = {
   answers: { by: PersonHandle; text: string }[]
 }
 
-export type Handover = {
-  owner: PersonHandle
-  title: string
-  /** The teammate it hands over to; none = a topic handover. */
-  to?: PersonHandle
-  entries: {
-    topic: string
-    sentence: string
-    status: 'decision_needed' | 'in_progress' | 'for_info'
-    link?: string
-  }[]
-}
-
 /** A public booking page (Calendar): weekday 0 = Monday. */
 export type BookingPage = {
   owner: PersonHandle
@@ -348,7 +335,6 @@ export type DemoDataset = {
   dms: DirectMessage[]
   reminders: Reminder[]
   questions: TeamQuestion[]
-  handovers: Handover[]
   bookingPages: BookingPage[]
   calls: ScheduledCall[]
   crm: Crm

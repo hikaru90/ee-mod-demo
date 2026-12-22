@@ -114,12 +114,6 @@ export function validateDataset(d: DemoDataset): string[] {
     for (const g of q.groups ?? [])
       if (!groupNames.has(g)) errors.push(`question "${q.text}": unknown group "${g}"`)
   }
-  for (const h of d.handovers) {
-    person(`handover "${h.title}"`, h.owner)
-    if (h.to !== undefined) person(`handover "${h.title}"`, h.to)
-    const topics = new Set(h.entries.map((e) => e.topic))
-    if (topics.size !== h.entries.length) errors.push(`handover "${h.title}": a topic twice`)
-  }
   for (const b of d.bookingPages) {
     person(`booking page "${b.title}"`, b.owner)
     for (const w of b.windows)

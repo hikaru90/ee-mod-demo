@@ -16,7 +16,7 @@ import { memories } from './memories'
 import { channels, dms, messages, reactions, replies } from './messages'
 import { projects } from './projects'
 import { companies, EMAIL_DOMAIN, groups, teammates } from './team'
-import { bookingPages, calls, handovers, questions, reminders, seats } from './workspace'
+import { bookingPages, calls, questions, reminders, seats } from './workspace'
 
 /** Northwind Studio: a made-up 6-person design and web agency in Hamburg. Every module has something in it. */
 export const northwind: DemoDataset = {
@@ -44,7 +44,6 @@ export const northwind: DemoDataset = {
   dms,
   reminders,
   questions,
-  handovers,
   bookingPages,
   calls,
   crm,

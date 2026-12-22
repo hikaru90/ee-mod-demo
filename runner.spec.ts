@@ -107,7 +107,6 @@ function fakeRegistry(
         case 'memory.create_text_file':
         case 'members.group_create':
         case 'questions.ask':
-        case 'handover.create':
         case 'email.list_create':
         case 'email.template_create':
         case 'contribute.propose':
@@ -173,7 +172,6 @@ describe('seedDemoCompany', () => {
       'org.set_position',
       'reminders.create',
       'questions.ask',
-      'handover.create',
       'calendar.create_booking_page',
       'calls.schedule',
       'brand.social_post_create',
@@ -240,7 +238,6 @@ describe('seedDemoCompany', () => {
       dms: northwind.dms.length,
       reminders: northwind.reminders.length,
       questions: northwind.questions.length,
-      handovers: northwind.handovers.length,
       bookingPages: northwind.bookingPages.length,
       calls: northwind.calls.length,
       workbooks: northwind.workbooks.length,

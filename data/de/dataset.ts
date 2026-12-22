@@ -16,7 +16,7 @@ import { memories } from './memories'
 import { channels, dms, messages, reactions, replies } from './messages'
 import { projects } from './projects'
 import { companies, EMAIL_DOMAIN, groups, teammates } from './team'
-import { bookingPages, calls, handovers, questions, reminders, seats } from './workspace'
+import { bookingPages, calls, questions, reminders, seats } from './workspace'
 
 /** Northwind Studio in German: the same made-up agency, ids and structure identical to `northwind` (data/dataset.ts), every text German. demo.seed_company picks it when the company language is German. */
 export const northwindDe: DemoDataset = {
@@ -44,7 +44,6 @@ export const northwindDe: DemoDataset = {
   dms,
   reminders,
   questions,
-  handovers,
   bookingPages,
   calls,
   crm,

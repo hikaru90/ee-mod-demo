@@ -1,4 +1,4 @@
-import type { BookingPage, Handover, Reminder, ScheduledCall, Seat, TeamQuestion } from '../types'
+import type { BookingPage, Reminder, ScheduledCall, Seat, TeamQuestion } from '../types'
 
 /** Recurring reminders (Memory › Reminders); Sophie has hers, since visitors use her seat. */
 export const reminders: Reminder[] = [
@@ -56,49 +56,6 @@ export const questions: TeamQuestion[] = [
     answers: [
       { by: 'jonas', text: 'The Portuguese place in the Portugiesenviertel again?' },
       { by: 'lena', text: '+1 for the Portuguese place.' },
-    ],
-  },
-]
-
-/** Handover pages (Memory › Handover). */
-export const handovers: Handover[] = [
-  {
-    owner: 'jonas',
-    title: 'Handover to Tarek (Jonas off Friday)',
-    to: 'tarek',
-    entries: [
-      {
-        topic: 'Acme depot feed',
-        sentence: 'The JSON spec is with Emre Yilmaz; he has not answered yet.',
-        status: 'in_progress',
-      },
-      {
-        topic: 'Museum load test',
-        sentence: 'The load test script is in the repo; it runs against staging on Thursday.',
-        status: 'for_info',
-      },
-      {
-        topic: 'Nordlicht release',
-        sentence: 'Version 0.9 of the component library waits for a go from Birte Jansen.',
-        status: 'decision_needed',
-      },
-    ],
-  },
-  {
-    owner: 'mira',
-    title: 'Client services: open points',
-    entries: [
-      {
-        topic: 'Kranich Bikes proposal',
-        sentence: 'The proposal is with the Kranich board, which meets on Tuesday.',
-        status: 'in_progress',
-        link: '/m/crm',
-      },
-      {
-        topic: 'Fjord Health discovery call',
-        sentence: 'Dr. Nils Berg asked for a call next week; no date is set.',
-        status: 'decision_needed',
-      },
     ],
   },
 ]
